@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Stretch Flow Timer</title>
+<meta name="theme-color" content="#0b3d2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+  :root{
+    --bg:#0b1118; --card:#101826; --border:#1b2638; --fg:#edf2ff; --muted:#9db0c7;
+    --green:#22c55e; --green-soft:#86efac; --yellow:#facc15; --gray:#94a3b8;
+    --active-bg:#0b3d2e; --warn-bg:#5a4a0a; --trans-bg:#4f1111;
+    --safe-area-inset-bottom: env(safe-area-inset-bottom);
+  }
+  *{ box-sizing: border-box; }
+  html,body{height:100%; margin:0; }
+  body{ font-family: -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; }
+  .app{ display:flex; flex-direction:column; min-height:100%; }
+  header{ padding:14px 16px 8px; position:sticky; top:0; background:linear-gradient(180deg, rgba(11,17,24,.98), rgba(11,17,24,.7) 80%, transparent); backdrop-filter: blur(6px); z-index:5; }
+  h1{ font-size:18px; margin:0; }
+  .sub{ color:var(--muted); font-size:12px; margin-top:2px; }
+  .card{ background:var(--card); border:1px solid var(--border); border-radius:16px; padding:12px; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  main{ flex:1; display:flex; flex-direction:column; gap:12px; padding:10px 12px 110px; }
+  .row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  select, .pill{ height:40px; }
+  select, input[type="text"], input[type="number"]{ background:#0b1220; color:var(--fg); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:14px; outline:none; }
+  .pill{ display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; background:#0b1220; border:1px solid var(--border); font-size:12px; color:var(--muted); }
+  .toolbar{ gap:8px; }
+  .timerCard{ display:flex; flex-direction:column; gap:8px; }
+  .time{ font-size:64px; font-weight:900; letter-spacing:1px; line-height:1; }
+  .phase{ font-size:14px; color:var(--muted); }
+  .now,.next{ background:#0b1220; border:1px solid var(--border); border-radius:12px; padding:12px; }
+  .now .tag{ color:#a3ffb3; font-weight:700; } .next .tag{ color:#ffd37a; font-weight:700; }
+  details.acc{ background:#0b1220; border:1px solid var(--border); border-radius:12px; }
+  details.acc summary{ list-style:none; cursor:pointer; padding:12px; font-weight:700; }
+  details.acc summary::-webkit-details-marker{ display:none; }
+  details.acc .inner{ padding:0 12px 12px; }
+  ol.seq{ margin: 6px 0 0 18px; padding:0; max-height: 40vh; overflow:auto; }
+  ol.seq li{ margin: 6px 0; color:#cfe3ff; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:14px; }
+  .controls{ position:fixed; left:0; right:0; bottom:0; z-index:10; padding:12px; padding-bottom: calc(12px + var(--safe-area-inset-bottom)); background:linear-gradient(0deg, rgba(16,24,38,.98), rgba(16,24,38,.9) 70%, rgba(16,24,38,0)); border-top:1px solid var(--border); display:flex; flex-direction:column; gap:8px; }
+  .cta{ width:100%; border:none; border-radius:14px; padding:16px; font-size:18px; font-weight:900; cursor:pointer; }
+  .btn-start{ background:var(--green); color:#052e16; } .btn-continue{ background:var(--green-soft); color:#052e16; } .btn-pause{ background:var(--yellow); color:#3b2f00; } .btn-reset{ background:var(--gray); color:#0b1220; }
+  .hint{ font-size:12px; color:var(--muted); text-align:center; }
+  body.state-work { background: var(--active-bg); } body.state-work.warn { background: var(--warn-bg); } body.state-transition { background: var(--trans-bg); }
+  .view{ display:none; } .view.active{ display:block; }
+  .builder .row{ margin:8px 0; }
+  .actionsRow{ display:flex; gap:8px; }
+  .small{ padding:8px 12px; font-size:13px; border-radius:12px; border:1px solid var(--border); background:#132032; color:var(--fg); }
+  .danger{ color:#ffb3b3; cursor:pointer; } .link{ color:#a3ffb3; cursor:pointer; }
+  .steps table{ width:100%; border-collapse:collapse; } .steps th,.steps td{ border-bottom:1px solid var(--border); padding:8px; font-size:13px; } .steps td:last-child{ text-align:right; }
+  @media (min-width: 820px){
+    main{ padding-bottom: 24px; }
+    .controls{ position:static; background:transparent; border:0; padding:0; }
+    .hint{ text-align:left; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Stretch Flow Timer</h1>
+    <div class="sub">Voice/Beep cues • custom routines • transitions</div>
+  </header>
+
+  <main id="home" class="view active">
+    <div class="card row toolbar">
+      <label class="pill">Routine:
+        <select id="routineSelect">
+          <option value="warmup">Warm Up (≈3 min)</option>
+          <option value="night" selected>Night Stretch (≈12 min)</option>
+          <option value="quick">Quick Night Stretch (≈7–8 min)</option>
+          <optgroup label="Custom" id="cg"></optgroup>
+          <option value="__new__">➕ New Custom Routine…</option>
+        </select>
+      </label>
+      <label class="pill"><input type="checkbox" id="tts" checked /> Voice</label>
+      <label class="pill"><input type="checkbox" id="beep" /> Beep</label>
+      <label class="pill"><input type="checkbox" id="loop" /> Auto-restart</label>
+      <button id="editRoutine" class="small">Edit Current</button>
+    </div>
+
+    <div class="card timerCard">
+      <div><div class="time" id="time">00:00</div><div class="phase" id="phase">Ready</div></div>
+      <div class="now" id="now"><span class="tag">Now:</span> —</div>
+      <div class="next" id="next"><span class="tag">Next:</span> —</div>
+    </div>
+
+    <details class="acc card" id="seqAcc" open>
+      <summary>Sequence <span class="muted" id="total"></span></summary>
+      <div class="inner">
+        <ol class="seq" id="list"></ol>
+        <div class="hint">Transitions are hidden from “Next”. You’ll hear “Next is …” during transitions.</div>
+      </div>
+    </details>
+  </main>
+
+  <main id="builder" class="view builder">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div><div style="font-weight:800; font-size:16px;">Build a Custom Routine</div><div class="sub">Use “Transition step” for time-only. Auto 3s transitions between stretches unless you add one.</div></div>
+        <div class="actionsRow"><button id="backHome" class="small">Back</button><button id="doneBuilder" class="small">Done</button></div>
+      </div>
+      <div class="row"><input type="text" id="customName" placeholder="Routine name (e.g., Hip Opener)" style="flex:1;" /><label class="pill"><input type="checkbox" id="customVoice" checked /> Voice on</label></div>
+      <div class="row"><input type="text" id="stepName" placeholder="Step name (e.g., Pigeon Right)" style="flex:1;" /><input type="number" id="stepSecs" placeholder="Sec" min="3" max="600" style="width:90px;" /></div>
+      <div class="row"><label class="pill"><input type="checkbox" id="isTransition" /> Transition step</label><button class="small" id="addStep">Add</button><button class="small" id="updateStep" style="display:none;">Update</button><button class="small" id="cancelEdit" style="display:none;">Cancel</button><button class="small" id="clearSteps">Clear</button></div>
+      <div class="steps" style="margin-top:8px;"><table><thead><tr><th style="width:40px;">#</th><th>Step</th><th style="width:70px;">Secs</th><th style="width:120px;"></th></tr></thead><tbody id="customTable"></tbody></table></div>
+      <div class="row" style="margin-top:10px;"><button id="saveRoutine" class="small">Save Routine</button><div class="sub">Saved routines show on Home</div></div>
+    </div>
+  </main>
+
+  <footer class="controls">
+    <button id="cta" class="cta btn-start">Start</button>
+    <button id="reset" class="cta btn-reset" style="display:none;">Reset</button>
+    <div class="hint">Start = green • Continue = lighter green • Pause = yellow • Reset = gray</div>
+  </footer>
+</div>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  });
+}
+const defaults = {
+  warmup: { name:"Warm Up", steps:[
+    { name:"March/Light Jog", secs:30 },
+    { name:"Leg Swings (Right)", secs:30 },
+    { name:"Leg Swings (Left)", secs:30 },
+    { name:"Ankle Rolls (Right)", secs:20 },
+    { name:"Ankle Rolls (Left)", secs:20 },
+    { name:"Calf Raises", secs:30 },
+    { name:"Walking Lunge with Twist (Right)", secs:30 },
+    { name:"Walking Lunge with Twist (Left)", secs:30 }
+  ]},
+  night: { name:"Night Stretch", steps:[
+    { name:"Standing Calf & Achilles (Right)", secs:30 },
+    { name:"Standing Calf & Achilles (Left)", secs:30 },
+    { name:"Forward Fold", secs:30 },
+    { name:"Kneeling Hip Flexor w/ Reach (Right)", secs:30 },
+    { name:"Kneeling Hip Flexor w/ Reach (Left)", secs:30 },
+    { name:"Cat–Cow", secs:60 },
+    { name:"Thread the Needle (Right)", secs:30 },
+    { name:"Thread the Needle (Left)", secs:30 },
+    { name:"Child’s Pose to Rocker Flow", secs:60 },
+    { name:"Pigeon (Right)", secs:45 },
+    { name:"Pigeon (Left)", secs:45 },
+    { name:"90/90 Hip (Right)", secs:30 },
+    { name:"90/90 Hip (Left)", secs:30 },
+    { name:"Figure-4 (Right)", secs:30 },
+    { name:"Figure-4 (Left)", secs:30 },
+    { name:"Seated Rockers", secs:40 },
+    { name:"Supine Spinal Twist (Right)", secs:30 },
+    { name:"Supine Spinal Twist (Left)", secs:30 },
+    { name:"Wrist Flexor & Extensor (Right)", secs:45 },
+    { name:"Wrist Flexor & Extensor (Left)", secs:45 },
+    { name:"Chest Opener (Hands Behind Back)", secs:30 },
+    { name:"Seated Deep Breathing", secs:30 }
+  ]},
+  quick: { name:"Quick Night Stretch", steps:[
+    { name:"Standing Calf & Achilles (Right)", secs:30 },
+    { name:"Standing Calf & Achilles (Left)", secs:30 },
+    { name:"Kneeling Hip Flexor w/ Reach (Right)", secs:30 },
+    { name:"Kneeling Hip Flexor w/ Reach (Left)", secs:30 },
+    { name:"Thread the Needle (Right)", secs:25 },
+    { name:"Thread the Needle (Left)", secs:25 },
+    { name:"Pigeon (Right)", secs:40 },
+    { name:"Pigeon (Left)", secs:40 },
+    { name:"Figure-4 (Right)", secs:30 },
+    { name:"Figure-4 (Left)", secs:30 },
+    { name:"Supine Spinal Twist (Right)", secs:30 },
+    { name:"Supine Spinal Twist (Left)", secs:30 },
+    { name:"Wrist Flexor & Extensor (Right)", secs:30 },
+    { name:"Wrist Flexor & Extensor (Left)", secs:30 }
+  ]}
+};
+let routines = {}; let currentKey = "night"; let timeline = []; let idx=0, remaining=0, running=false, paused=false, started=false, intervalId=null; let audioCtx=null;
+const el = { routineSelect: document.getElementById('routineSelect'), tts: document.getElementById('tts'), beep: document.getElementById('beep'), loop: document.getElementById('loop'), editRoutine: document.getElementById('editRoutine'), time: document.getElementById('time'), phase: document.getElementById('phase'), now: document.getElementById('now'), next: document.getElementById('next'), list: document.getElementById('list'), total: document.getElementById('total'), cta: document.getElementById('cta'), reset: document.getElementById('reset'), backHome: document.getElementById('backHome'), doneBuilder: document.getElementById('doneBuilder'), customName: document.getElementById('customName'), customVoice: document.getElementById('customVoice'), stepName: document.getElementById('stepName'), stepSecs: document.getElementById('stepSecs'), isTransition: document.getElementById('isTransition'), addStep: document.getElementById('addStep'), updateStep: document.getElementById('updateStep'), cancelEdit: document.getElementById('cancelEdit'), clearSteps: document.getElementById('clearSteps'), customTable: document.getElementById('customTable'), saveRoutine: document.getElementById('saveRoutine') };
+function fmt(sec){ const m=Math.floor(sec/60), s=sec%60; return `${m}:${String(s).padStart(2,'0')}`; }
+function isCustom(key){ return !(key in defaults); }
+function getRoutine(key){ return isCustom(key) ? routines[key] : defaults[key]; }
+function speak(text){ const builderVoice = document.getElementById('customVoice')?.checked; if(!el.tts.checked && !builderVoice) return; if(!('speechSynthesis' in window)) return; try{ const u=new SpeechSynthesisUtterance(text); u.rate=1; u.pitch=1; u.volume=1; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
+function doBeep(){ if(!el.beep.checked) return; try{ if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type="sine"; o.frequency.value=900; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.0001, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.01); o.start(); setTimeout(()=>{ g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.1); o.stop(audioCtx.currentTime + 0.12); }, 120); }catch(e){} }
+function buildTimeline(key){ const r = getRoutine(key); const arr = []; if(!r || !Array.isArray(r.steps)){ return arr; } for(let i=0;i<r.steps.length;i++){ const s = r.steps[i]; if(s.type === 'transition'){ arr.push({type:'transition', name:'Transition', secs: Math.max(3, s.secs|0) }); continue; } arr.push({type:'work', name:s.name, secs:s.secs}); const n = r.steps[i+1]; if(n && n.type !== 'transition'){ arr.push({type:'transition', name:'Transition', secs: 3}); } } return arr; }
+function nextWorkName(fromIndex){ for(let j=fromIndex+1; j<timeline.length; j++){ if(timeline[j].type==='work') return timeline[j].name; } return '—'; }
+function setBG(state,warn=false){ document.body.classList.remove('state-work','state-transition','warn'); if(state==='transition'){ document.body.classList.add('state-transition'); return; } if(state==='work'){ document.body.classList.add('state-work'); if(warn) document.body.classList.add('warn'); } }
+function renderList(){ el.list.innerHTML=''; let total=0; if(!timeline.length){ const li=document.createElement('li'); li.textContent='No steps found. If you see this, tap Reset.'; li.style.color='#9db0c7'; el.list.appendChild(li); return; } timeline.forEach((s,i)=>{ const li=document.createElement('li'); const left=document.createElement('div'); left.innerHTML = `${i+1}. ${s.type==='transition'?'<span class="muted">— Transition —</span>':s.name} (${fmt(s.secs)})`; li.appendChild(left); el.list.appendChild(li); total += s.secs; }); el.total.textContent = `• Total ${fmt(total)}`; }
+function setDisplay(){ const cur = timeline[idx] || {name:'Done', secs:0, type:'done'}; const warn = cur.type==='work' && remaining<=5 && remaining>0; setBG(cur.type, warn); el.time.textContent = fmt(remaining); el.phase.textContent = cur.type==='transition' ? 'Transition' : (cur.type==='work'?'Stretch':'Complete'); el.now.innerHTML = `<span class="tag">Now:</span> ${cur.name || 'Done'}`; el.next.innerHTML = `<span class="tag">Next:</span> ${nextWorkName(idx)}`; }
+function resetTimer(){ running=false; paused=false; started=false; if(intervalId){ clearInterval(intervalId); intervalId=null; } timeline = buildTimeline(currentKey); if(!timeline.length){ currentKey='night'; document.getElementById('routineSelect').value='night'; timeline = buildTimeline('night'); } idx=0; remaining = timeline[0]?.secs || 0; setDisplay(); renderList(); syncButtons(); }
+function tick(){ if(!running) return; remaining -= 1; if(remaining <= 0){ idx += 1; if(idx >= timeline.length){ if(el.loop.checked){ resetTimer(); startRun(); return; } running=false; paused=false; if(intervalId){ clearInterval(intervalId); intervalId=null; } el.phase.textContent='Complete'; el.now.innerHTML='<span class="tag">Now:</span> Done 🎉'; el.next.innerHTML='<span class="tag">Next:</span> —'; setBG('work', false); syncButtons(); return; } remaining = timeline[idx].secs; const cur = timeline[idx]; if(cur.type==='work'){ speak(cur.name); } if(cur.type==='transition'){ speak(`Next is ${nextWorkName(idx)}`); } doBeep(); }else{ const cur = timeline[idx]; if(cur.type==='work' && remaining <= 3 && remaining > 0){ doBeep(); } } setDisplay(); }
+function startRun(){ if(running) return; running=true; paused=false; started=true; if(idx===0 && remaining>0){ const cur=timeline[idx]; if(cur?.type==='work'){ speak(cur.name); } } if(intervalId===null) intervalId=setInterval(tick,1000); syncButtons(); }
+function pauseRun(){ paused=true; running=false; syncButtons(); }
+function continueRun(){ startRun(); }
+function syncButtons(){ const btn = el.cta; el.reset.style.display = started ? 'block' : 'none'; if(!started || (!running && !paused)){ btn.textContent='Start'; btn.className='cta btn-start'; return; } if(running){ btn.textContent='Pause'; btn.className='cta btn-pause'; return; } if(paused){ btn.textContent='Continue'; btn.className='cta btn-continue'; return; } }
+function ensureSelectOptions(){ const sel = el.routineSelect; sel.innerHTML = `
+  <option value="warmup">Warm Up (≈3 min)</option>
+  <option value="night">Night Stretch (≈12 min)</option>
+  <option value="quick">Quick Night Stretch (≈7–8 min)</option>
+  <optgroup label="Custom" id="cg"></optgroup>
+  <option value="__new__">➕ New Custom Routine…</option>`; const cg = document.getElementById('cg'); if(cg){ try{ Object.entries(routines).forEach(([key,r])=>{ const opt=document.createElement('option'); opt.value=key; opt.textContent=r.name || 'Custom'; cg.appendChild(opt); }); }catch(e){} } sel.value = currentKey; }
+function refreshHome(){ ensureSelectOptions(); resetTimer(); }
+let builderState = { key:null, name:'', voice:true, steps:[] }; let editIndex = -1;
+function openBuilderFor(key=null){ switchView('builder'); if(key && isCustom(key)){ const r = routines[key]; builderState = { key, name:r.name, voice:true, steps: JSON.parse(JSON.stringify(r.steps)) }; } else { builderState = { key:null, name:'', voice:true, steps:[] }; } el.customName.value = builderState.name; el.customVoice.checked = builderState.voice; clearInlineEditor(); renderBuilderTable(); }
+function renderBuilderTable(){ el.customTable.innerHTML=''; builderState.steps.forEach((s,i)=>{ const tr=document.createElement('tr'); const label = s.type==='transition' ? '<span class="muted">— Transition —</span>' : s.name; tr.innerHTML = `<td>${i+1}</td><td>${label}</td><td>${s.secs}</td><td><span class="link" data-edit="${i}">Edit</span> • <span class="danger" data-del="${i}">Remove</span></td>`; el.customTable.appendChild(tr); }); el.customTable.querySelectorAll('[data-edit]').forEach(span=>{ span.addEventListener('click', e=>{ startEditStep(+e.target.getAttribute('data-edit')); }); }); el.customTable.querySelectorAll('[data-del]').forEach(span=>{ span.addEventListener('click', e=>{ builderState.steps.splice(+e.target.getAttribute('data-del'),1); renderBuilderTable(); }); }); }
+function clearInlineEditor(){ editIndex=-1; el.stepName.value=''; el.stepSecs.value=''; el.isTransition.checked=false; el.stepName.disabled=false; el.updateStep.style.display='none'; el.cancelEdit.style.display='none'; el.addStep.style.display='inline-block'; }
+function startEditStep(i){ editIndex=i; const s = builderState.steps[i]; el.isTransition.checked = (s.type==='transition'); if(s.type==='transition'){ el.stepName.value=''; el.stepName.disabled=true; } else { el.stepName.value=s.name; el.stepName.disabled=false; } el.stepSecs.value = s.secs; el.addStep.style.display='none'; el.updateStep.style.display='inline-block'; el.cancelEdit.style.display='inline-block'; }
+el.isTransition.addEventListener('change', ()=>{ if(el.isTransition.checked){ el.stepName.value=''; el.stepName.disabled=true; } else { el.stepName.disabled=false; } });
+el.addStep.addEventListener('click', ()=>{ const secs=parseInt(el.stepSecs.value,10); if(isNaN(secs) || secs<3) return; if(el.isTransition.checked){ builderState.steps.push({ type:'transition', secs }); } else { const name=el.stepName.value.trim(); if(!name) return; builderState.steps.push({ name, secs }); } clearInlineEditor(); renderBuilderTable(); });
+el.updateStep.addEventListener('click', ()=>{ const secs=parseInt(el.stepSecs.value,10); if(isNaN(secs) || secs<3 || editIndex<0) return; if(el.isTransition.checked){ builderState.steps[editIndex] = { type:'transition', secs }; } else { const name=el.stepName.value.trim(); if(!name) return; builderState.steps[editIndex] = { name, secs }; } clearInlineEditor(); renderBuilderTable(); });
+el.cancelEdit.addEventListener('click', ()=>{ clearInlineEditor(); });
+el.clearSteps.addEventListener('click', ()=>{ builderState.steps=[]; renderBuilderTable(); });
+el.saveRoutine.addEventListener('click', ()=>{ const name = el.customName.value.trim() || 'Custom Routine'; const key = builderState.key || `c_${Date.now()}`; routines[key] = { name, steps: builderState.steps.slice() }; try{ localStorage.setItem('stretch_routines', JSON.stringify(routines)); }catch(e){} currentKey = key; ensureSelectOptions(); switchView('home'); resetTimer(); });
+document.getElementById('backHome').addEventListener('click', ()=>{ switchView('home'); });
+document.getElementById('doneBuilder').addEventListener('click', ()=>{ switchView('home'); });
+function switchView(id){ document.querySelectorAll('main.view').forEach(v=>v.classList.remove('active')); document.getElementById(id).classList.add('active'); window.scrollTo({top:0, behavior:'auto'}); }
+el.routineSelect.addEventListener('change', e=>{ const v=e.target.value; if(v==='__new__'){ openBuilderFor(null); return; } currentKey=v; refreshHome(); });
+document.getElementById('editRoutine').addEventListener('click', ()=>{ if(!isCustom(currentKey)) openBuilderFor(null); else openBuilderFor(currentKey); });
+el.cta.addEventListener('click', ()=>{ if(!started || (!running && !paused)) { startRun(); } else if(running){ pauseRun(); } else if(paused){ continueRun(); } });
+el.reset.addEventListener('click', resetTimer);
+(function init(){ try{ const raw=localStorage.getItem('stretch_routines'); if(raw) routines=JSON.parse(raw); }catch(e){ routines={}; } const sel = document.getElementById('routineSelect'); if(sel && sel.value){ currentKey = sel.value; } ensureSelectOptions(); resetTimer(); })();
+</script>
+</body>
+</html>
